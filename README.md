@@ -36,6 +36,24 @@ curl --fail-with-body --data-binary @build-candidate/ota_lab.bin http://192.168.
 
 Look for `Self-test passed; image confirmed` and a `2.0.0-candidate` heartbeat. Reset the board and verify the candidate persists. Upload the faulty image once more to demonstrate rollback to the **confirmed candidate** in the other OTA slot. The bench expectations here describe the demo procedure.
 
+## Automated tests
+
+Run the handler and boot-policy tests from the repository root:
+
+```sh
+gcc -std=c11 -Wall -Wextra -Werror -Itests/fakes -Imain tests/test_update.c main/ota_update.c -o test_update
+./test_update
+```
+
+The host suite sends fragmented reads into the production upload handler and records HTTP replies, bytes written, handle cleanup, partition selection and restart. It injects failures at receive, write, final verification, descriptor lookup and boot selection. Boot tests distinguish factory, confirmed and trial images and exercise confirmation and rollback errors. The HTTP, flash and reboot calls are test doubles. Use the board procedure above to exercise the physical reset and bootloader.
+
+CI also checks each variant's application digest, version, partition table checksum, flash bounds, slot capacities and byte-for-byte factory payload. To check a local build:
+
+```sh
+idf.py -B build-stable merge-bin
+python tests/check_image.py build-stable stable
+```
+
 ## Update design
 
 The flash layout reserves a factory recovery image, two 1344 KiB OTA slots and redundant OTA state sectors. The HTTP handler streams into the inactive slot, validates the image and project name, and only then selects it. A short body, a timeout or an invalid image leaves the current boot target in place. During a trial boot, the device initializes NVS, Wi-Fi and the HTTP service before confirmation. The faulty build exercises the explicit rejection path. Bootloader rollback also covers an unconfirmed image that resets.

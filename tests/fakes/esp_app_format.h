@@ -1,0 +1,1 @@
+#define ESP_IMAGE_HEADER_MAGIC 0xe9

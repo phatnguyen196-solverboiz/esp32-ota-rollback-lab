@@ -3,7 +3,7 @@
 #include <string.h>
 #include "bootloader_random.h"
 #include "esp_app_desc.h"
-#include "esp_app_format.h"
+#include "ota_update.h"
 #include "esp_log.h"
 #include "nvs.h"
 #include "esp_check.h"
@@ -132,19 +132,7 @@ void app_main(void)
     const httpd_uri_t update = {.uri = "/update", .method = HTTP_POST, .handler = upload};
     ESP_ERROR_CHECK(httpd_register_uri_handler(server, &status));
 
-    esp_ota_img_states_t state;
-    if (running->subtype != ESP_PARTITION_SUBTYPE_APP_FACTORY) {
-        ESP_ERROR_CHECK(esp_ota_get_state_partition(running, &state));
-        if (state == ESP_OTA_IMG_PENDING_VERIFY) {
-            // Storage, AP and HTTP have initialized. Fault injection tests rollback.
-            if (strcmp(version, "2.0.0-faulty") == 0) {
-                ESP_LOGW(TAG, "Injected self-test failure; requesting rollback");
-                ESP_ERROR_CHECK(esp_ota_mark_app_invalid_rollback_and_reboot());
-            }
-            ESP_ERROR_CHECK(esp_ota_mark_app_valid_cancel_rollback());
-            ESP_LOGI(TAG, "Self-test passed; image confirmed");
-        }
-    }
+    ESP_ERROR_CHECK(verify_boot(running, version));
     ESP_ERROR_CHECK(httpd_register_uri_handler(server, &update));
     for (;;) {
         ESP_LOGI(TAG, "heartbeat version=%s slot=%s uptime_ms=%" PRId64,
